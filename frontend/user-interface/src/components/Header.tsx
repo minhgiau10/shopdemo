@@ -29,6 +29,7 @@ export function Header() {
   const router = useRouter();
   const { cart, refreshCart } = useCart();
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -37,12 +38,11 @@ export function Header() {
     if (storedUser) {
       try {
         setUser(JSON.parse(storedUser));
-        refreshCart();
       } catch {
         localStorage.removeItem("user");
       }
     }
-  }, [refreshCart]);
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -53,6 +53,16 @@ export function Header() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const keyword = searchQuery.trim();
+    if (keyword) {
+      router.push(`/products?q=${encodeURIComponent(keyword)}`);
+    } else {
+      router.push("/products");
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("accessToken");
@@ -80,16 +90,18 @@ export function Header() {
           </span>
         </Link>
 
-        <div className="hidden flex-1 max-w-md md:block">
+        <form onSubmit={handleSearch} className="hidden flex-1 max-w-md md:block">
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm linh kiện, gear, phụ kiện..."
               className="w-full rounded-full border border-slate-200 bg-slate-100 py-2 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
             />
           </div>
-        </div>
+        </form>
 
         <div className="flex items-center gap-3">
           <Link

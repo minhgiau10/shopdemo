@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { Suspense, useEffect, useState, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, ShoppingCart, Tag, PackageOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Product } from "@/types/product";
+import { useCart } from "@/context/CartContext";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
@@ -15,12 +17,21 @@ export function formatCurrency(amount: number) {
   }).format(amount);
 }
 
-export default function ProductsPage() {
+function ProductsContent() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
+
+  const { addToCart } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [addingId, setAddingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSearchTerm(searchParams.get("q") || "");
+  }, [searchParams]);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -64,9 +75,28 @@ export default function ProductsPage() {
     });
   }, [products, selectedCategory, searchTerm]);
 
-  const handleAddToCart = (e: React.MouseEvent, product: Product) => {
+  const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
-    toast.success(`Đã thêm "${product.name}" vào giỏ hàng`);
+    e.stopPropagation();
+
+    if (addingId === product.id) return;
+
+    setAddingId(product.id);
+    try {
+      const ok = await addToCart({
+        productId: product.id,
+        productName: product.name,
+        price: product.price,
+        imageUrl: product.imageUrl || undefined,
+        quantity: 1,
+      });
+
+      if (ok) {
+        toast.success(`Đã thêm "${product.name}" vào giỏ hàng`);
+      }
+    } finally {
+      setAddingId(null);
+    }
   };
 
   return (
@@ -176,10 +206,15 @@ export default function ProductsPage() {
                   <button
                     type="button"
                     onClick={(e) => handleAddToCart(e, product)}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition hover:bg-blue-600 hover:text-white"
+                    disabled={addingId === product.id}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition hover:bg-blue-600 hover:text-white disabled:opacity-50"
                     title="Thêm vào giỏ hàng"
                   >
-                    <ShoppingCart className="h-4 w-4" />
+                    {addingId === product.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShoppingCart className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -188,5 +223,20 @@ export default function ProductsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center py-24 text-slate-400">
+          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          <p className="mt-3 text-sm">Đang tải danh sách sản phẩm...</p>
+        </div>
+      }
+    >
+      <ProductsContent />
+    </Suspense>
   );
 }

@@ -62,7 +62,7 @@ export default function HomePage() {
       <section className="mb-12 rounded-2xl bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 p-8 text-white shadow-lg md:p-12">
         <div className="max-w-xl">
           <span className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur-md">
-            🔥 Thiết bị công nghệ chính hãng
+            Thiết bị công nghệ chính hãng
           </span>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl">
             Nâng tầm không gian làm việc của bạn.
