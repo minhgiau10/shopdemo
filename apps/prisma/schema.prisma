@@ -1,0 +1,152 @@
+// ============================================================================
+// SCHEMA PRISMA CHUNG CHO CÁC MICROSERVICE SHOPDEMO
+//
+// Dùng file này làm nguồn model duy nhất cho prisma generate. Mỗi service
+// vẫn nhận DATABASE_URL riêng, vì vậy mỗi tiến trình chỉ kết nối database
+// được cấu hình cho service đó. Không chạy db push hoặc migrate trên toàn bộ
+// schema này vì các model thuộc những database của các service khác nhau.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Auth Service — auth_db
+// ---------------------------------------------------------------------------
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String   @unique
+  passwordHash String
+  fullName     String?
+  role         String   @default("CUSTOMER")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Product Service — product_db
+// ---------------------------------------------------------------------------
+model Product {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  price       Int
+  brand       String
+  category    String
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Cart Service — cart_db
+// productId/userId là ID tham chiếu giữa service, không phải quan hệ Prisma.
+// ---------------------------------------------------------------------------
+type CartItem {
+  productId   String
+  productName String
+  price       Int
+  imageUrl    String?
+  quantity    Int
+}
+
+model Cart {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String     @unique
+  items     CartItem[]
+  updatedAt DateTime   @updatedAt
+  createdAt DateTime   @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Inventory Service — inventory_db
+// orderId/productId là ID tham chiếu giữa service, không phải quan hệ Prisma.
+// ---------------------------------------------------------------------------
+model Inventory {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  productId         String   @unique
+  sku               String?
+  warehouseLocation String?  @default("Kho chính HCM")
+  availableQuantity Int      @default(0)
+  reservedQuantity  Int      @default(0)
+  lowStockThreshold Int      @default(5)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model InventoryReservation {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  orderId   String    @unique
+  items     Json
+  status    String    @default("RESERVED")
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Order Service — order_db
+// OrderItem.order là quan hệ nội bộ trong order_db.
+// productId/userId là ID tham chiếu bên ngoài, không có FK sang service khác.
+// ---------------------------------------------------------------------------
+model Order {
+  id              String      @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String
+  totalAmount     Float
+  status          String      @default("PENDING") // PENDING | CONFIRMED | SHIPPING | COMPLETED | CANCELLED
+  shippingAddress String
+  paymentMethod   String      @default("COD") // COD | VNPAY | PAYPAL
+  note            String?
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model OrderItem {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  orderId     String @db.ObjectId
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  sku         String?
+  productName String // Snapshot tên sản phẩm tại thời điểm mua
+  price       Float  // Snapshot giá bán tại thời điểm mua
+  quantity    Int
+}
+
+// ---------------------------------------------------------------------------
+// Payment Service — payment_db
+// orderId/userId là ID tham chiếu giữa service, không phải quan hệ Prisma.
+// ---------------------------------------------------------------------------
+enum PaymentMethod {
+  COD
+  VNPAY
+  PAYPAL
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  orderId       String        @unique
+  userId        String
+  amount        Float
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  transactionId String?
+  paymentUrl    String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}

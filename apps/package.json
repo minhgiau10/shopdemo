@@ -12,7 +12,9 @@
     "dev:inventory": "npm --prefix ./inventory-service run start:dev",
     "dev:order": "npm --prefix ./order-service run start:dev",
     "dev:payment": "npm --prefix ./payment-service run start:dev",
-    "dev:product": "npm --prefix ./product-service run start:dev"
+    "dev:product": "npm --prefix ./product-service run start:dev",
+    "prisma:generate": "npm --prefix ./auth-service run prisma:generate && npm --prefix ./cart-service run prisma:generate && npm --prefix ./inventory-service run prisma:generate && npm --prefix ./order-service run prisma:generate && npm --prefix ./payment-service run prisma:generate && npm --prefix ./product-service run prisma:generate",
+    "predev": "npm run prisma:generate"
   },
   "keywords": [],
   "author": "",
