@@ -22,6 +22,7 @@ import { orderApi } from "@/services/order.service";
 import { paymentApi } from "@/services/payment.service";
 import { Order } from "@/types/order";
 import { PaymentMethod } from "@/types/payment";
+import { getSessionItem } from "@/services/session-storage";
 
 export default function CheckoutPage() {
   const { cart, refreshCart } = useCart();
@@ -40,27 +41,27 @@ export default function CheckoutPage() {
 
   // Tự động điền thông tin user đang đăng nhập (nếu có)
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
+    const timer = window.setTimeout(() => {
+      const storedUser = getSessionItem("user");
+      if (!storedUser) return;
+
       try {
-        const u = JSON.parse(storedUser);
-        setFormData((prev) => ({
-          ...prev,
-          fullName: u.fullName || prev.fullName,
-          email: u.email || prev.email,
+        const user = JSON.parse(storedUser) as { fullName?: string; email?: string };
+        setFormData((previous) => ({
+          ...previous,
+          fullName: user.fullName || previous.fullName,
+          email: user.email || previous.email,
         }));
       } catch {
-        // Bỏ qua nếu parse lỗi
+        // Ignore malformed user data in this tab's session.
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const cartItems = cart?.items || [];
 
-  const subtotal = cartItems.reduce(
-    (total: number, item: any) => total + (item.price || 0) * item.quantity,
-    0
-  );
+  const subtotal = cartItems.reduce((total, item) => total + item.price * item.quantity, 0);
   const shippingFee = subtotal > 3000000 || subtotal === 0 ? 0 : 30000;
   const totalPrice = subtotal + shippingFee;
 
@@ -87,11 +88,10 @@ export default function CheckoutPage() {
         shippingAddress: fullShippingAddress,
         paymentMethod: backendMethod,
         note: formData.note || undefined,
-        items: cartItems.map((item: any) => ({
-          productId: item.productId || item.product?.id,
-          sku: item.sku || item.product?.sku,
-          productName: item.productName || item.name || item.product?.name || "Sản phẩm",
-          price: item.price || item.product?.price || 0,
+        items: cartItems.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          price: item.price,
           quantity: item.quantity,
         })),
       });
@@ -115,8 +115,8 @@ export default function CheckoutPage() {
       // 4. Nếu COD -> hiện màn hình biên nhận thành công
       setCreatedOrder(order);
       toast.success("Đặt hàng thành công!");
-    } catch (err: any) {
-      toast.error(err.message || "Có lỗi xảy ra khi đặt hàng");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Có lỗi xảy ra khi đặt hàng");
     } finally {
       setSubmitting(false);
     }
@@ -398,13 +398,13 @@ export default function CheckoutPage() {
                 </p>
               ) : (
                 <div className="mt-4 max-h-72 divide-y divide-slate-100 overflow-y-auto pr-1">
-                  {cartItems.map((item: any, idx: number) => {
-                    const name = item.productName || item.name || item.product?.name || "Sản phẩm";
-                    const price = item.price || item.product?.price || 0;
-                    const img = item.imageUrl || item.image || item.product?.imageUrl;
+                  {cartItems.map((item) => {
+                    const name = item.productName;
+                    const price = item.price;
+                    const img = item.imageUrl;
 
                     return (
-                      <div key={item.productId || idx} className="flex items-center gap-3 py-3">
+                      <div key={item.productId} className="flex items-center gap-3 py-3">
                         <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100">
                           {img ? (
                             <Image src={img} alt={name} fill className="object-cover" />

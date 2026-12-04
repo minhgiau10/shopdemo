@@ -13,6 +13,7 @@ import {
   LogOut,
   ShieldCheck,
 } from "lucide-react";
+import { clearSession, getSessionItem } from "@/services/session-storage";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Tổng quan (Dashboard)", icon: LayoutDashboard },
@@ -21,39 +22,45 @@ const NAV_ITEMS = [
   { href: "/admin/orders", label: "Quản lý đơn hàng", icon: ShoppingBag },
 ];
 
+interface AdminUser {
+  email: string;
+  fullName?: string;
+  role: string;
+}
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [adminUser, setAdminUser] = useState<any>(null);
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("user");
-    if (!stored) {
-      toast.error("Vui lòng đăng nhập tài khoản quản trị");
-      router.replace("/login");
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(stored);
-      if (parsed.role !== "ADMIN") {
-        toast.error("Bạn không có quyền truy cập trang quản trị");
-        router.replace("/");
+    const timer = window.setTimeout(() => {
+      const stored = getSessionItem("user");
+      if (!stored) {
+        toast.error("Vui lòng đăng nhập tài khoản quản trị");
+        router.replace("/login");
         return;
       }
-      setAdminUser(parsed);
-      setAuthorized(true);
-    } catch {
-      router.replace("/login");
-    }
+
+      try {
+        const parsed = JSON.parse(stored) as AdminUser;
+        if (parsed.role !== "ADMIN") {
+          toast.error("Bạn không có quyền truy cập trang quản trị");
+          router.replace("/");
+          return;
+        }
+        setAdminUser(parsed);
+        setAuthorized(true);
+      } catch {
+        router.replace("/login");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [router]);
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    document.cookie = "accessToken=; path=/; max-age=0";
-    document.cookie = "userRole=; path=/; max-age=0";
+    clearSession();
     toast.info("Đã đăng xuất");
     router.push("/login");
   };
@@ -114,6 +121,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <Store className="h-4 w-4 text-slate-400" />
             <span>Về trang cửa hàng</span>
+          </Link>
+          <Link
+            href="/products"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              // Move any old shared login into this admin tab before opening a clean customer tab.
+              getSessionItem("accessToken");
+              getSessionItem("user");
+            }}
+            className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+          >
+            <Store className="h-4 w-4 text-blue-500" />
+            <span>Mở phiên customer ở tab mới</span>
           </Link>
           <button
             type="button"

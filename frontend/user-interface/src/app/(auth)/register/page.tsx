@@ -5,6 +5,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { User, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { setRememberSession, setSessionItem } from "@/services/session-storage";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
@@ -61,10 +62,10 @@ function RegisterForm() {
       }
 
       if (data.accessToken && data.user) {
-        localStorage.setItem("accessToken", data.accessToken);
-        localStorage.setItem("user", JSON.stringify(data.user));
-        document.cookie = `accessToken=${data.accessToken}; path=/; max-age=${60 * 60 * 24}; SameSite=Lax`;
-        document.cookie = `userRole=${data.user.role}; path=/; max-age=${60 * 60 * 24}; SameSite=Lax`;
+        setSessionItem("accessToken", data.accessToken);
+        setSessionItem("user", JSON.stringify(data.user));
+        setRememberSession(false);
+        setSessionItem("userRole", data.user.role);
 
         toast.success(`Đăng ký thành công! Chào mừng ${data.user.fullName || data.user.email}`);
         router.push(redirectUrl);

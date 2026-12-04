@@ -1,61 +1,37 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { Product } from "@/types/product";
-import { ProductCard } from "@/components/ProductCard";
+"use client";
 
-const MOCK_PRODUCTS: Product[] = [
-  {
-    id: "prod-1",
-    name: "Bàn phím cơ Custom Akko Mod007 v3",
-    description: "Layout 75%, Gasket mount, RGB mạch xuôi",
-    price: 2450000,
-    brand: "Akko",
-    category: "Bàn phím",
-    imageUrl: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=500&q=80",
-    isActive: true,
-    createdAt: new Date("2026-01-10"),
-    updatedAt: new Date("2026-02-15"),
-  },
-  {
-    id: "prod-2",
-    name: "Chuột không dây Logitech G Pro X Superlight",
-    description: "Trọng lượng siêu nhẹ dưới 63g, cảm biến HERO 25K",
-    price: 2990000,
-    brand: "Logitech",
-    category: "Chuột",
-    imageUrl: "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=500&q=80",
-    isActive: true,
-    createdAt: new Date("2026-01-12"),
-    updatedAt: new Date("2026-02-20"),
-  },
-  {
-    id: "prod-3",
-    name: "Tai nghe Sony WH-1000XM5 Chống ồn",
-    description: "Công nghệ chống ồn chủ động hàng đầu, pin 30 giờ",
-    price: 6890000,
-    brand: "Sony",
-    category: "Tai nghe",
-    imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&q=80",
-    isActive: true,
-    createdAt: new Date("2026-02-01"),
-    updatedAt: new Date("2026-03-01"),
-  },
-  {
-    id: "prod-4",
-    name: "Màn hình Dell UltraSharp U2724D 27 inch 2K",
-    description: "Tấm nền IPS Black, 120Hz, độ phủ màu 100% sRGB",
-    price: 8490000,
-    brand: "Dell",
-    category: "Màn hình",
-    imageUrl: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=500&q=80",
-    isActive: true,
-    createdAt: new Date("2026-02-10"),
-    updatedAt: new Date("2026-03-05"),
-  },
-];
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ArrowRight, Loader2, PackageOpen } from "lucide-react";
+import { ProductCard } from "@/components/ProductCard";
+import { productApi } from "@/services/product.service";
+import type { Product } from "@/types/product";
 
 export default function HomePage() {
-  const activeProducts = MOCK_PRODUCTS.filter((p) => p.isActive);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    productApi
+      .getAll()
+      .then((data) => {
+        if (active) setProducts(data.filter((product) => product.isActive !== false).slice(0, 4));
+      })
+      .catch((requestError) => {
+        console.error("Không thể tải sản phẩm nổi bật:", requestError);
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -70,15 +46,13 @@ export default function HomePage() {
           <p className="mt-4 text-sm leading-relaxed text-slate-200 sm:text-base">
             Cung cấp linh kiện, gaming gear và thiết bị công nghệ chính hãng với chế độ bảo hành uy tín.
           </p>
-          <div className="mt-6 flex items-center gap-4">
-            <Link
-              href="/products"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-100 shadow-sm"
-            >
-              <span>Khám phá sản phẩm</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <Link
+            href="/products"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-100"
+          >
+            <span>Khám phá sản phẩm</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </section>
 
@@ -99,11 +73,30 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {activeProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            <p className="mt-3 text-sm">Đang tải sản phẩm...</p>
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-700">
+            Không tải được danh sách sản phẩm. Vui lòng kiểm tra API Gateway.
+          </div>
+        ) : products.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
+            <PackageOpen className="mx-auto h-10 w-10 text-slate-300" />
+            <p className="mt-3 text-sm text-slate-500">Chưa có sản phẩm nào được đăng bán.</p>
+            <Link href="/products" className="mt-4 inline-flex text-sm font-semibold text-blue-600">
+              Xem danh sách sản phẩm
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

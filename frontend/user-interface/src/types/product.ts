@@ -7,6 +7,6 @@ export type Product = {
   category: string;
   imageUrl?: string | null;
   isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: string;
+  updatedAt: string;
 };

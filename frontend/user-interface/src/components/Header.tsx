@@ -5,6 +5,7 @@ import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useCart } from "@/context/CartContext";
+import { clearSession, getSessionItem } from "@/services/session-storage";
 import {
   Search,
   ShoppingBag,
@@ -12,7 +13,6 @@ import {
   Store,
   User,
   LogOut,
-  MapPin,
   Package,
   LayoutDashboard,
   ChevronDown,
@@ -34,14 +34,17 @@ export function Header() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem("user");
+    const timer = window.setTimeout(() => {
+      const storedUser = getSessionItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch {
+          clearSession();
+        }
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -65,10 +68,7 @@ export function Header() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    document.cookie = "accessToken=; path=/; max-age=0";
-    document.cookie = "userRole=; path=/; max-age=0";
+    clearSession();
     setUser(null);
     setIsDropdownOpen(false);
     refreshCart();
@@ -158,15 +158,6 @@ export function Header() {
                     >
                       <User className="h-4 w-4 text-slate-400" />
                       <span>Hồ sơ cá nhân</span>
-                    </Link>
-
-                    <Link
-                      href="/profile/addresses"
-                      onClick={() => setIsDropdownOpen(false)}
-                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      <MapPin className="h-4 w-4 text-slate-400" />
-                      <span>Sổ địa chỉ nhận hàng</span>
                     </Link>
 
                     <Link

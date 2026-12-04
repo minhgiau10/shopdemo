@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { inventoryApi } from "@/services/inventory.service";
-import { InventoryStock } from "@/types/inventory";
+import type { InventoryStock } from "@/types/inventory";
+import { productApi } from "@/services/product.service";
+import { SAMPLE_PRODUCTS } from "@/data/sample-products";
+import type { Product as CatalogProduct } from "@/types/product";
 import {
   Package,
   Plus,
+  Pencil,
   Trash2,
   Warehouse,
   Search,
@@ -14,36 +19,41 @@ import {
   X,
 } from "lucide-react";
 
-const GATEWAY_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-
-interface Product {
-  id: string;
-  name: string;
+type Product = CatalogProduct & {
   sku?: string;
-  price: number;
-  category?: string;
-  image?: string;
-  description?: string;
-}
+};
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [stocksMap, setStocksMap] = useState<Record<string, InventoryStock>>({});
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState("");
+  const [seedQuantity, setSeedQuantity] = useState(10);
+  const [seeding, setSeeding] = useState(false);
 
   // State Modal Thêm sản phẩm mới
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
     sku: "",
+    brand: "",
     price: 0,
     category: "",
-    image: "",
+    imageUrl: "",
     description: "",
     initialStock: 10,
   });
   const [creating, setCreating] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    brand: "",
+    category: "",
+    price: 0,
+    description: "",
+    imageUrl: "",
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // State Modal Nhập thêm kho cho 1 sản phẩm
   const [importTarget, setImportTarget] = useState<Product | null>(null);
@@ -51,45 +61,41 @@ export default function AdminProductsPage() {
   const [warehouseLoc, setWarehouseLoc] = useState("Kho chính HCM");
   const [importing, setImporting] = useState(false);
 
-  const getHeaders = () => {
-    const token =
-      typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
-    return {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
-
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [prodRes, stocksData] = await Promise.all([
-        fetch(`${GATEWAY_URL}/products`, { headers: getHeaders() }),
+      const [productsData, stocksData] = await Promise.all([
+        productApi.getAll(),
         inventoryApi.getAllStocks().catch(() => []),
       ]);
-
-      if (!prodRes.ok) throw new Error("Không thể tải danh sách sản phẩm");
-      const prodJson = await prodRes.json();
-      const prodList: Product[] = Array.isArray(prodJson)
-        ? prodJson
-        : prodJson.data || [];
 
       const map: Record<string, InventoryStock> = {};
       for (const s of stocksData) {
         map[s.productId] = s;
       }
 
-      setProducts(prodList);
+      const skuByProductId = new Map(
+        stocksData.map((stock) => [stock.productId, stock.sku]),
+      );
+      setProducts(
+        productsData.map((product) => ({
+          ...product,
+          sku: skuByProductId.get(product.id) ?? undefined,
+        })),
+      );
       setStocksMap(map);
-    } catch (err: any) {
-      toast.error(err.message || "Lỗi tải dữ liệu sản phẩm");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Lỗi tải dữ liệu sản phẩm");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    const timer = window.setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Tạo sản phẩm mới + tự khởi tạo tồn kho ban đầu
@@ -98,24 +104,17 @@ export default function AdminProductsPage() {
     if (!newProduct.name.trim()) return;
     setCreating(true);
     try {
-      const res = await fetch(`${GATEWAY_URL}/products`, {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify({
+      const created = await productApi.create({
           name: newProduct.name.trim(),
-          sku: newProduct.sku.trim() || undefined,
           price: Number(newProduct.price),
+          brand: newProduct.brand.trim(),
           category: newProduct.category.trim() || "Chung",
-          image: newProduct.image.trim() || undefined,
+          imageUrl: newProduct.imageUrl.trim() || undefined,
           description: newProduct.description.trim() || undefined,
-        }),
       });
 
-      const created = await res.json();
-      if (!res.ok) throw new Error(created.message || "Tạo sản phẩm thất bại");
-
       // Nếu có nhập số lượng tồn đầu kỳ -> gọi sang Inventory Service
-      const createdId = created.id || created._id;
+      const createdId = created.id;
       if (createdId && Number(newProduct.initialStock) > 0) {
         await inventoryApi.importStock({
           productId: createdId,
@@ -130,15 +129,16 @@ export default function AdminProductsPage() {
       setNewProduct({
         name: "",
         sku: "",
+        brand: "",
         price: 0,
         category: "",
-        image: "",
+        imageUrl: "",
         description: "",
         initialStock: 10,
       });
       fetchData();
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Tạo sản phẩm thất bại");
     } finally {
       setCreating(false);
     }
@@ -148,15 +148,47 @@ export default function AdminProductsPage() {
   const handleDeleteProduct = async (id: string) => {
     if (!confirm("Bạn có chắc muốn xóa sản phẩm này không?")) return;
     try {
-      const res = await fetch(`${GATEWAY_URL}/products/${id}`, {
-        method: "DELETE",
-        headers: getHeaders(),
-      });
-      if (!res.ok) throw new Error("Xóa sản phẩm thất bại");
+      await productApi.remove(id);
       toast.success("Đã xóa sản phẩm");
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message);
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Xóa sản phẩm thất bại");
+    }
+  };
+
+  const openEditProduct = (product: Product) => {
+    setEditingProduct(product);
+    setEditForm({
+      name: product.name,
+      brand: product.brand,
+      category: product.category,
+      price: product.price,
+      description: product.description || "",
+      imageUrl: product.imageUrl || "",
+    });
+  };
+
+  const handleUpdateProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingProduct) return;
+
+    setSavingEdit(true);
+    try {
+      await productApi.update(editingProduct.id, {
+        name: editForm.name.trim(),
+        brand: editForm.brand.trim(),
+        category: editForm.category.trim(),
+        price: Number(editForm.price),
+        description: editForm.description.trim() || null,
+        imageUrl: editForm.imageUrl.trim() || null,
+      });
+      toast.success("Đã cập nhật sản phẩm");
+      setEditingProduct(null);
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Cập nhật sản phẩm thất bại");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -175,11 +207,57 @@ export default function AdminProductsPage() {
       toast.success(`Đã nhập thêm ${importQty} sản phẩm vào kho!`);
       setImportTarget(null);
       setImportQty(10);
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message);
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Nhập kho thất bại");
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleSeedSampleProducts = async () => {
+    setSeeding(true);
+    try {
+      const [existingProducts, existingStocks] = await Promise.all([
+        productApi.getAll(),
+        inventoryApi.getAllStocks(),
+      ]);
+      const productsByName = new Map(
+        existingProducts.map((product) => [product.name.trim().toLowerCase(), product]),
+      );
+      const stockedProductIds = new Set(existingStocks.map((stock) => stock.productId));
+      let createdCount = 0;
+      let stockCount = 0;
+
+      for (const sample of SAMPLE_PRODUCTS) {
+        const key = sample.product.name.trim().toLowerCase();
+        let product = productsByName.get(key);
+
+        if (!product) {
+          product = await productApi.create(sample.product);
+          productsByName.set(key, product);
+          createdCount += 1;
+        }
+
+        if (!stockedProductIds.has(product.id) && seedQuantity > 0) {
+          await inventoryApi.importStock({
+            productId: product.id,
+            sku: sample.sku,
+            quantity: seedQuantity,
+            warehouseLocation: "Kho chính HCM",
+          });
+          stockedProductIds.add(product.id);
+          stockCount += 1;
+        }
+      }
+
+      toast.success(`Đã tạo ${createdCount} sản phẩm và khởi tạo kho cho ${stockCount} sản phẩm.`);
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể khởi tạo sản phẩm mẫu");
+      await fetchData();
+    } finally {
+      setSeeding(false);
     }
   };
 
@@ -204,14 +282,35 @@ export default function AdminProductsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Thêm sản phẩm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            Tồn mẫu
+            <input
+              type="number"
+              min={0}
+              value={seedQuantity}
+              onChange={(event) => setSeedQuantity(Number(event.target.value))}
+              className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void handleSeedSampleProducts()}
+            disabled={seeding}
+            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+          >
+            <Package className="h-4 w-4" />
+            {seeding ? "Đang khởi tạo..." : "Tạo 4 sản phẩm mẫu"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Thêm sản phẩm mới
+          </button>
+        </div>
       </div>
 
       {/* Thanh tìm kiếm */}
@@ -259,10 +358,13 @@ export default function AdminProductsPage() {
                   <tr key={product.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        {product.image ? (
-                          <img
-                            src={product.image}
+                        {product.imageUrl ? (
+                          <Image
+                            src={product.imageUrl}
                             alt={product.name}
+                            width={40}
+                            height={40}
+                            unoptimized
                             className="h-10 w-10 rounded-lg border border-slate-200 object-cover"
                           />
                         ) : (
@@ -324,6 +426,14 @@ export default function AdminProductsPage() {
                         </button>
                         <button
                           type="button"
+                          onClick={() => openEditProduct(product)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-blue-600"
+                          title="Sửa sản phẩm"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDeleteProduct(product.id)}
                           className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100"
                           title="Xóa sản phẩm"
@@ -337,6 +447,111 @@ export default function AdminProductsPage() {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Sửa sản phẩm</h2>
+                <p className="mt-1 font-mono text-[11px] text-slate-400">{editingProduct.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                aria-label="Đóng form sửa"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateProduct} className="space-y-4">
+              <label className="block text-xs font-semibold text-slate-700">
+                Tên sản phẩm *
+                <input
+                  required
+                  value={editForm.name}
+                  onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Thương hiệu *
+                  <input
+                    required
+                    value={editForm.brand}
+                    onChange={(event) => setEditForm({ ...editForm, brand: event.target.value })}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Danh mục *
+                  <input
+                    required
+                    value={editForm.category}
+                    onChange={(event) => setEditForm({ ...editForm, category: event.target.value })}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs font-semibold text-slate-700">
+                Giá bán (VNĐ) *
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={editForm.price}
+                  onChange={(event) => setEditForm({ ...editForm, price: Number(event.target.value) })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-slate-700">
+                Mô tả
+                <textarea
+                  rows={3}
+                  value={editForm.description}
+                  onChange={(event) => setEditForm({ ...editForm, description: event.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-slate-700">
+                Link hình ảnh (URL)
+                <input
+                  type="url"
+                  value={editForm.imageUrl}
+                  onChange={(event) => setEditForm({ ...editForm, imageUrl: event.target.value })}
+                  placeholder="Để trống để xóa ảnh"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
@@ -380,6 +595,19 @@ export default function AdminProductsPage() {
                     value={newProduct.sku}
                     onChange={(e) => setNewProduct({ ...newProduct, sku: e.target.value })}
                     placeholder="VD: KC-K2PRO-BLK"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Thương hiệu *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newProduct.brand}
+                    onChange={(e) => setNewProduct({ ...newProduct, brand: e.target.value })}
+                    placeholder="VD: Akko"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
                   />
                 </div>
@@ -440,8 +668,8 @@ export default function AdminProductsPage() {
                 </label>
                 <input
                   type="text"
-                  value={newProduct.image}
-                  onChange={(e) => setNewProduct({ ...newProduct, image: e.target.value })}
+                  value={newProduct.imageUrl}
+                  onChange={(e) => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
                   placeholder="https://..."
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
                 />

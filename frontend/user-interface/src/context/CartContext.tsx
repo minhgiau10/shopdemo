@@ -1,7 +1,15 @@
-'use client';
+"use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+import { useRouter } from "next/navigation";
+import { apiRequest } from "@/services/api-client";
+import { getSessionItem } from "@/services/session-storage";
 
 export interface CartItem {
   productId: string;
@@ -33,18 +41,25 @@ interface CartContextType {
   clearCart: () => Promise<void>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [cart, setCart] = useState<CartData>({ items: [], totalItems: 0, totalAmount: 0 });
+  const [cart, setCart] = useState<CartData>({
+    items: [],
+    totalItems: 0,
+    totalAmount: 0,
+  });
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  const getToken = () => {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem('accessToken');
+  const getToken = () => getSessionItem("accessToken");
+
+  const updateCart = (data: CartData) => {
+    setCart({
+      items: data.items || [],
+      totalItems: data.totalItems || 0,
+      totalAmount: data.totalAmount || 0,
+    });
   };
 
   const refreshCart = useCallback(async () => {
@@ -56,26 +71,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/cart`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCart({
-          items: data.items || [],
-          totalItems: data.totalItems || 0,
-          totalAmount: data.totalAmount || 0,
-        });
-      }
+      const data = await apiRequest<CartData>("/cart", { authenticated: true });
+      updateCart(data);
     } catch (error) {
-      console.error('Lỗi tải giỏ hàng:', error);
+      console.error("Lỗi tải giỏ hàng:", error);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshCart();
+    const timer = window.setTimeout(() => {
+      void refreshCart();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [refreshCart]);
 
   const addToCart = async (item: {
@@ -87,18 +96,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }) => {
     const token = getToken();
     if (!token) {
-      alert('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
-      router.push('/login');
+      alert("Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!");
+      router.push("/login");
       return false;
     }
 
     try {
-      const res = await fetch(`${API_URL}/cart/items`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+      const data = await apiRequest<CartData>("/cart/items", {
+        method: "POST",
         body: JSON.stringify({
           productId: item.productId,
           productName: item.productName,
@@ -106,25 +111,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           imageUrl: item.imageUrl || undefined,
           quantity: item.quantity || 1,
         }),
+        authenticated: true,
       });
-
-      if (!res.ok) {
-        if (res.status === 401) {
-          alert('Phiên đăng nhập hết hạn, vui lòng đăng nhập lại!');
-          router.push('/login');
-        }
-        return false;
-      }
-
-      const data = await res.json();
-      setCart({
-        items: data.items || [],
-        totalItems: data.totalItems || 0,
-        totalAmount: data.totalAmount || 0,
-      });
+      updateCart(data);
       return true;
     } catch (error) {
-      console.error('Lỗi thêm vào giỏ hàng:', error);
+      console.error("Lỗi thêm vào giỏ hàng:", error);
+      if (error instanceof Error && error.message.includes("401")) {
+        alert("Phiên đăng nhập hết hạn, vui lòng đăng nhập lại!");
+        router.push("/login");
+      }
       return false;
     }
   };
@@ -133,56 +129,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const token = getToken();
     if (!token || quantity < 1) return;
 
-    const res = await fetch(`${API_URL}/cart/items/${productId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+    const data = await apiRequest<CartData>(`/cart/items/${productId}`, {
+      method: "PATCH",
       body: JSON.stringify({ quantity }),
+      authenticated: true,
     });
-
-    if (res.ok) {
-      const data = await res.json();
-      setCart({
-        items: data.items || [],
-        totalItems: data.totalItems || 0,
-        totalAmount: data.totalAmount || 0,
-      });
-    }
+    updateCart(data);
   };
 
   const removeItem = async (productId: string) => {
     const token = getToken();
     if (!token) return;
 
-    const res = await fetch(`${API_URL}/cart/items/${productId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+    const data = await apiRequest<CartData>(`/cart/items/${productId}`, {
+      method: "DELETE",
+      authenticated: true,
     });
-
-    if (res.ok) {
-      const data = await res.json();
-      setCart({
-        items: data.items || [],
-        totalItems: data.totalItems || 0,
-        totalAmount: data.totalAmount || 0,
-      });
-    }
+    updateCart(data);
   };
 
   const clearCart = async () => {
     const token = getToken();
     if (!token) return;
 
-    const res = await fetch(`${API_URL}/cart`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+    await apiRequest<CartData>("/cart", {
+      method: "DELETE",
+      authenticated: true,
     });
-
-    if (res.ok) {
-      setCart({ items: [], totalItems: 0, totalAmount: 0 });
-    }
+    setCart({ items: [], totalItems: 0, totalAmount: 0 });
   };
 
   return (
@@ -204,6 +178,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 export function useCart() {
   const ctx = useContext(CartContext);
-  if (!ctx) throw new Error('useCart phải được dùng bên trong CartProvider');
+  if (!ctx) throw new Error("useCart phải được dùng bên trong CartProvider");
   return ctx;
 }

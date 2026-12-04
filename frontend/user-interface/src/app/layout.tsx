@@ -26,10 +26,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <CartProvider>
-          {children}
-        </CartProvider>
-        <Toaster position="top-right" richColors closeButton />
+        <CartProvider>{children}</CartProvider>
+        <Toaster position="bottom-right" richColors closeButton />
       </body>
     </html>
   );

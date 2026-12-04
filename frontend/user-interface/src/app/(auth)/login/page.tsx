@@ -5,10 +5,13 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useCart } from "@/context/CartContext";
+import { setRememberSession, setSessionItem } from "@/services/session-storage";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
 function LoginForm() {
   const router = useRouter();
+  const { refreshCart } = useCart();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get("redirect") || "/";
 
@@ -50,12 +53,13 @@ function LoginForm() {
         return;
       }
 
-      localStorage.setItem("accessToken", data.accessToken);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      setSessionItem("accessToken", data.accessToken);
+      setSessionItem("user", JSON.stringify(data.user));
 
-      const maxAge = rememberMe ? 60 * 60 * 24 * 7 : 60 * 60 * 24; // 7 ngày hoặc 1 ngày
-      document.cookie = `accessToken=${data.accessToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
-      document.cookie = `userRole=${data.user.role}; path=/; max-age=${maxAge}; SameSite=Lax`;
+      setRememberSession(rememberMe);
+      setSessionItem("userRole", data.user.role);
+
+      await refreshCart();
 
       toast.success(`Xin chào, ${data.user.fullName || data.user.email}!`);
       
