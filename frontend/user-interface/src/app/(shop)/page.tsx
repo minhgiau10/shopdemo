@@ -7,6 +7,12 @@ import { ProductCard } from "@/components/ProductCard";
 import { productApi } from "@/services/product.service";
 import type { Product } from "@/types/product";
 
+// Hiển thị banner giới thiệu cửa hàng.
+// Gọi API lấy danh sách sản phẩm.
+// Lọc sản phẩm đang hoạt động.
+// Lấy tối đa 4 sản phẩm để hiển thị nổi bật.
+// Xử lý các trạng thái: đang tải, lỗi API, không có sản phẩm và tải thành công.
+
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -18,7 +24,10 @@ export default function HomePage() {
     productApi
       .getAll()
       .then((data) => {
-        if (active) setProducts(data.filter((product) => product.isActive !== false).slice(0, 4));
+        if (active)
+          setProducts(
+            data.filter((product) => product.isActive !== false).slice(0, 4),
+          );
       })
       .catch((requestError) => {
         console.error("Không thể tải sản phẩm nổi bật:", requestError);
@@ -44,7 +53,8 @@ export default function HomePage() {
             Nâng tầm không gian làm việc của bạn.
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-slate-200 sm:text-base">
-            Cung cấp linh kiện, gaming gear và thiết bị công nghệ chính hãng với chế độ bảo hành uy tín.
+            Cung cấp linh kiện, gaming gear và thiết bị công nghệ chính hãng với
+            chế độ bảo hành uy tín.
           </p>
           <Link
             href="/products"
@@ -62,7 +72,9 @@ export default function HomePage() {
             <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               Sản phẩm nổi bật
             </h2>
-            <p className="text-sm text-slate-500">Các sản phẩm đang sẵn hàng tại kho</p>
+            <p className="text-sm text-slate-500">
+              Các sản phẩm đang sẵn hàng tại kho
+            </p>
           </div>
           <Link
             href="/products"
@@ -85,8 +97,13 @@ export default function HomePage() {
         ) : products.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
             <PackageOpen className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3 text-sm text-slate-500">Chưa có sản phẩm nào được đăng bán.</p>
-            <Link href="/products" className="mt-4 inline-flex text-sm font-semibold text-blue-600">
+            <p className="mt-3 text-sm text-slate-500">
+              Chưa có sản phẩm nào được đăng bán.
+            </p>
+            <Link
+              href="/products"
+              className="mt-4 inline-flex text-sm font-semibold text-blue-600"
+            >
               Xem danh sách sản phẩm
             </Link>
           </div>
