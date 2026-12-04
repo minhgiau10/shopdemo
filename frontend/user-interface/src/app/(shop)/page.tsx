@@ -7,38 +7,92 @@ import { ProductCard } from "@/components/ProductCard";
 import { productApi } from "@/services/product.service";
 import type { Product } from "@/types/product";
 
-// Hiển thị banner giới thiệu cửa hàng.
-// Gọi API lấy danh sách sản phẩm.
-// Lọc sản phẩm đang hoạt động.
-// Lấy tối đa 4 sản phẩm để hiển thị nổi bật.
-// Xử lý các trạng thái: đang tải, lỗi API, không có sản phẩm và tải thành công.
+const MAX_FEATURED_PRODUCTS = 4;
+
+type ProductLoadStatus = "loading" | "error" | "success";
+
+function ProductList({
+  status,
+  products,
+}: {
+  status: ProductLoadStatus;
+  products: Product[];
+}) {
+  if (status === "loading") {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+        <p className="mt-3 text-sm">Đang tải sản phẩm...</p>
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-700">
+        Không tải được danh sách sản phẩm. Vui lòng thử lại sau.
+      </div>
+    );
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
+        <PackageOpen className="mx-auto h-10 w-10 text-slate-300" />
+        <p className="mt-3 text-sm text-slate-500">
+          Chưa có sản phẩm nào được đăng bán.
+        </p>
+        <Link
+          href="/products"
+          className="mt-4 inline-flex text-sm font-semibold text-blue-600"
+        >
+          Xem danh sách sản phẩm
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      {products.map((product) => (
+        <ProductCard key={product.id} product={product} />
+      ))}
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [status, setStatus] = useState<ProductLoadStatus>("loading");
 
   useEffect(() => {
-    let active = true;
+    let isPageOpen = true;
 
-    productApi
-      .getAll()
-      .then((data) => {
-        if (active)
-          setProducts(
-            data.filter((product) => product.isActive !== false).slice(0, 4),
-          );
-      })
-      .catch((requestError) => {
-        console.error("Không thể tải sản phẩm nổi bật:", requestError);
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    async function loadFeaturedProducts() {
+      try {
+        const allProducts = await productApi.getAll();
+        const featuredProducts = allProducts
+          .filter((product) => product.isActive !== false)
+          .slice(0, MAX_FEATURED_PRODUCTS);
 
+        if (!isPageOpen) return;
+
+        setProducts(featuredProducts);
+        setStatus("success");
+      } catch (error) {
+        console.error("Không thể tải sản phẩm nổi bật:", error);
+
+        if (isPageOpen) {
+          setStatus("error");
+        }
+      }
+    }
+
+    void loadFeaturedProducts();
+
+    // Đánh dấu trang đã đóng để không cập nhật state sau khi rời trang.
     return () => {
-      active = false;
+      isPageOpen = false;
     };
   }, []);
 
@@ -85,35 +139,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-            <p className="mt-3 text-sm">Đang tải sản phẩm...</p>
-          </div>
-        ) : error ? (
-          <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-700">
-            Không tải được danh sách sản phẩm. Vui lòng kiểm tra API Gateway.
-          </div>
-        ) : products.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
-            <PackageOpen className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3 text-sm text-slate-500">
-              Chưa có sản phẩm nào được đăng bán.
-            </p>
-            <Link
-              href="/products"
-              className="mt-4 inline-flex text-sm font-semibold text-blue-600"
-            >
-              Xem danh sách sản phẩm
-            </Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
+        <ProductList status={status} products={products} />
       </section>
     </div>
   );

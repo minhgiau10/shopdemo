@@ -6,18 +6,6 @@ Tài liệu này hướng dẫn đọc project theo luồng chạy, từ giao di
 
 Bắt đầu từ [apps/package.json](../apps/package.json): xem script `dev` khởi chạy những ứng dụng nào. Tiếp theo đọc [main.ts của API Gateway](../apps/api-gateway/src/main.ts) để xem API Gateway nhận request và chuyển tiếp đến service nào.
 
-Cấu trúc chính:
-
-- [frontend/user-interface](../frontend/user-interface/): giao diện Next.js.
-- [apps/api-gateway](../apps/api-gateway/): nhận request từ frontend và chuyển tiếp đến service.
-- [apps/auth-service](../apps/auth-service/): đăng nhập và tài khoản.
-- [apps/product-service](../apps/product-service/): sản phẩm.
-- [apps/cart-service](../apps/cart-service/): giỏ hàng.
-- [apps/inventory-service](../apps/inventory-service/): tồn kho.
-- [apps/order-service](../apps/order-service/): đơn hàng.
-- [apps/payment-service](../apps/payment-service/): thanh toán.
-- [schema Prisma tổng hợp](../apps/prisma/schema.prisma): dùng để generate Prisma Client.
-
 ## 2. Luồng xem sản phẩm
 
 Đọc theo thứ tự:
@@ -57,18 +45,6 @@ Theo luồng này để hiểu token được lưu và gửi thế nào, rồi f
 6. Đọc lại [main.ts của API Gateway](../apps/api-gateway/src/main.ts) để nối các request giữa frontend và service.
 
 Sau khi nắm luồng customer, xem [trang quản lý sản phẩm](../frontend/user-interface/src/app/%28admin%29/admin/products/page.tsx) và [trang quản lý đơn hàng](../frontend/user-interface/src/app/%28admin%29/admin/orders/page.tsx) để hiểu các trang quản trị.
-
-## 5. Dữ liệu và kiểm thử
-
-Đọc [schema Prisma chung](../apps/prisma/schema.prisma) để hiểu các model. Mỗi service vẫn dùng `DATABASE_URL` riêng. Schema chung tập trung định nghĩa model và generate Prisma Client; không chạy `db push` trên toàn schema vì các model thuộc những database riêng.
-
-Sau đó xem một số file kiểm thử:
-
-- [products.service.spec.ts](../apps/product-service/src/products/products.service.spec.ts)
-- [cart.service.spec.ts](../apps/cart-service/src/cart/cart.service.spec.ts)
-- [orders.service.spec.ts](../apps/order-service/src/orders/orders.service.spec.ts)
-
-Các file này cho ví dụ về đầu vào và kết quả mong đợi của service.
 
 ## Thứ tự học gợi ý
 
