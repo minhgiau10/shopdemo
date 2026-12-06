@@ -9,6 +9,7 @@ import { orderApi } from "@/services/order.service";
 import type { Order } from "@/types/order";
 
 const statusLabels: Record<string, string> = {
+  RESERVING_STOCK: "Đang giữ hàng",
   PENDING: "Chờ xử lý",
   CONFIRMED: "Đã xác nhận",
   SHIPPING: "Đang giao",
@@ -17,6 +18,7 @@ const statusLabels: Record<string, string> = {
 };
 
 const statusStyles: Record<string, string> = {
+  RESERVING_STOCK: "bg-indigo-50 text-indigo-700",
   PENDING: "bg-amber-50 text-amber-700",
   CONFIRMED: "bg-blue-50 text-blue-700",
   SHIPPING: "bg-violet-50 text-violet-700",

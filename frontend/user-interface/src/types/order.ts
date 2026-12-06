@@ -1,4 +1,5 @@
 export type OrderStatus =
+  | "RESERVING_STOCK"
   | "PENDING"
   | "CONFIRMED"
   | "SHIPPING"

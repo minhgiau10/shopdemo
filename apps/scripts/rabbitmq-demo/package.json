@@ -1,0 +1,14 @@
+{
+  "name": "shopdemo-rabbitmq-consumer-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "publish": "node publish.mjs",
+    "consume": "node consumer.mjs",
+    "choreo:inventory": "node choreography/inventory-service.mjs",
+    "choreo:order": "node choreography/order-service.mjs"
+  },
+  "dependencies": {
+    "amqplib": "2.4.3"
+  }
+}

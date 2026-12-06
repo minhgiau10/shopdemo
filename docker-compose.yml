@@ -1,4 +1,23 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: shopdemo-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-shopdemo}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-shopdemo_local}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   api-gateway:
     image: khai0701/shopdemo-api-gateway:latest
     container_name: shopdemo-api-gateway
@@ -87,3 +106,6 @@ services:
       - "3000:3000"
     depends_on:
       - api-gateway
+
+volumes:
+  rabbitmq_data:

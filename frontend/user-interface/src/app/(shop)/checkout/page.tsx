@@ -88,18 +88,24 @@ export default function CheckoutPage() {
         })),
       });
 
-      // 2. Gọi Payment Service khởi tạo giao dịch
-      await paymentApi.createPayment({
-        orderId: order.id,
-        amount: order.totalAmount,
-        method: paymentMethod,
-      });
+      // In choreography mode, create the payment record only after stock succeeds.
+      if (order.status !== "RESERVING_STOCK") {
+        await paymentApi.createPayment({
+          orderId: order.id,
+          amount: order.totalAmount,
+          method: paymentMethod,
+        });
+      }
 
       await refreshCart();
 
       // Hiện màn hình biên nhận cho phương thức COD.
       setCreatedOrder(order);
-      toast.success("Đặt hàng thành công!");
+      toast.success(
+        order.status === "RESERVING_STOCK"
+          ? "Đơn đã tạo, đang chờ xác nhận tồn kho"
+          : "Đặt hàng thành công!",
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Có lỗi xảy ra khi đặt hàng");
     } finally {
@@ -114,10 +120,14 @@ export default function CheckoutPage() {
           <CheckCircle2 className="h-10 w-10" />
         </div>
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Đặt hàng thành công!
+          {createdOrder.status === "RESERVING_STOCK"
+            ? "Đang xác nhận tồn kho"
+            : "Đặt hàng thành công!"}
         </h1>
         <p className="mt-2 text-sm text-slate-500">
-          Cảm ơn bạn đã mua sắm tại ShopDemo. Mã đơn hàng của bạn là{" "}
+          {createdOrder.status === "RESERVING_STOCK"
+            ? "Đơn hàng đã được ghi nhận. Hãy làm mới trang đơn hàng để xem kết quả giữ kho. Mã đơn của bạn là"
+            : "Cảm ơn bạn đã mua sắm tại ShopDemo. Mã đơn hàng của bạn là"}{" "}
           <span className="font-mono font-semibold text-slate-800">
             #{createdOrder.id.slice(-8).toUpperCase()}
           </span>

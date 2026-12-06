@@ -1,6 +1,8 @@
 import { CreateOrderPayload, Order } from "@/types/order";
 import { apiRequest } from "@/services/api-client";
 
+export type SagaMode = "orchestration" | "choreography";
+
 export const orderApi = {
   async createOrder(payload: CreateOrderPayload): Promise<Order> {
     return apiRequest<Order>("/orders", {
@@ -16,6 +18,22 @@ export const orderApi = {
 
   async getAllOrders(): Promise<Order[]> {
     return apiRequest<Order[]>("/orders", { authenticated: true });
+  },
+
+  async getSagaMode(): Promise<SagaMode> {
+    const result = await apiRequest<{ mode: SagaMode }>("/orders/saga-mode", {
+      authenticated: true,
+    });
+    return result.mode;
+  },
+
+  async setSagaMode(mode: SagaMode): Promise<SagaMode> {
+    const result = await apiRequest<{ mode: SagaMode }>("/orders/saga-mode", {
+      method: "PATCH",
+      body: JSON.stringify({ mode }),
+      authenticated: true,
+    });
+    return result.mode;
   },
 
   async confirmOrder(orderId: string): Promise<Order> {

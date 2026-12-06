@@ -2,12 +2,16 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
+import { OrderSagaEventsService } from './order-saga-events.service.js';
+import { SagaModeService } from './saga-mode.service.js';
 
 @Injectable()
 export class OrderService {
@@ -17,6 +21,8 @@ export class OrderService {
     private readonly prisma: PrismaService,
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
+    @Optional() private readonly sagaEvents?: OrderSagaEventsService,
+    @Optional() private readonly sagaMode?: SagaModeService,
   ) {
     this.inventoryUrl =
       this.configService.get<string>('INVENTORY_SERVICE_URL') ||
@@ -25,17 +31,18 @@ export class OrderService {
 
   // 1. Tạo đơn hàng + Giữ kho bên Inventory Service
   async createOrder(userId: string, dto: CreateOrderDto) {
+    const useChoreography = this.sagaMode?.isChoreographyEnabled() ?? false;
     const totalAmount = dto.items.reduce(
       (sum, item) => sum + item.price * item.quantity,
       0,
     );
 
-    // Bước 1: Tạo đơn hàng trạng thái PENDING kèm snapshot sản phẩm
+    // Choreography tạm ghi RESERVING_STOCK; Orchestration vẫn ghi PENDING.
     const order = await this.prisma.order.create({
       data: {
         userId,
         totalAmount,
-        status: 'PENDING',
+        status: useChoreography ? 'RESERVING_STOCK' : 'PENDING',
         shippingAddress: dto.shippingAddress,
         paymentMethod: dto.paymentMethod ?? 'COD',
         note: dto.note,
@@ -51,6 +58,28 @@ export class OrderService {
       },
       include: { items: true },
     });
+
+    if (useChoreography && this.sagaEvents) {
+      try {
+        await this.sagaEvents.publishOrderCreated(
+          order.id,
+          dto.items.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+          })),
+        );
+        return order;
+      } catch (error) {
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: { status: 'CANCELLED' },
+        });
+        throw new ServiceUnavailableException(
+          'Không thể gửi sự kiện giữ kho qua RabbitMQ. Đơn hàng đã được hủy.',
+          { cause: error },
+        );
+      }
+    }
 
     // Bước 2: Gọi Inventory Service giữ hàng (Saga Orchestration)
     try {
@@ -130,6 +159,11 @@ export class OrderService {
   // 3. Hủy đơn -> Nhả kho lại cho Inventory Service
   async cancelOrder(id: string) {
     const order = await this.findOne(id);
+    if (order.status === 'RESERVING_STOCK') {
+      throw new BadRequestException(
+        'Đơn hàng đang chờ kết quả giữ kho, vui lòng thử lại sau',
+      );
+    }
     if (order.status === 'CANCELLED' || order.status === 'COMPLETED') {
       throw new BadRequestException(
         `Không thể hủy đơn hàng ở trạng thái ${order.status}`,

@@ -1,14 +1,22 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { orderApi } from "@/services/order.service";
+import { orderApi, SagaMode } from "@/services/order.service";
 import { paymentApi } from "@/services/payment.service";
 import { Order } from "@/types/order";
 import { Payment } from "@/types/payment";
-import { CheckCircle2, XCircle, PackageSearch, CreditCard } from "lucide-react";
+import {
+  CheckCircle2,
+  XCircle,
+  PackageSearch,
+  CreditCard,
+  RefreshCw,
+} from "lucide-react";
 
 const STATUS_STYLE: Record<string, string> = {
+  RESERVING_STOCK: "bg-indigo-50 text-indigo-700 border-indigo-200",
   PENDING: "bg-amber-50 text-amber-700 border-amber-200",
   CONFIRMED: "bg-blue-50 text-blue-700 border-blue-200",
   SHIPPING: "bg-purple-50 text-purple-700 border-purple-200",
@@ -16,7 +24,10 @@ const STATUS_STYLE: Record<string, string> = {
   CANCELLED: "bg-red-50 text-red-700 border-red-200",
 };
 
-const PAYMENT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
+const PAYMENT_STATUS_BADGE: Record<
+  string,
+  { label: string; className: string }
+> = {
   SUCCESS: {
     label: "Đã thanh toán",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -39,6 +50,8 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [paymentsMap, setPaymentsMap] = useState<Record<string, Payment>>({});
   const [loading, setLoading] = useState(true);
+  const [sagaMode, setSagaMode] = useState<SagaMode | null>(null);
+  const [changingSagaMode, setChangingSagaMode] = useState(false);
 
   const loadOrders = async () => {
     try {
@@ -63,7 +76,35 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     loadOrders();
+    orderApi
+      .getSagaMode()
+      .then(setSagaMode)
+      .catch((err: Error) =>
+        toast.error(err.message || "Không tải được chế độ Saga"),
+      );
   }, []);
+
+  const toggleSagaMode = async () => {
+    if (!sagaMode || changingSagaMode) return;
+
+    const nextMode =
+      sagaMode === "orchestration" ? "choreography" : "orchestration";
+    setChangingSagaMode(true);
+    try {
+      const savedMode = await orderApi.setSagaMode(nextMode);
+      setSagaMode(savedMode);
+      toast.success(
+        savedMode === "choreography"
+          ? "Đã bật Choreography cho đơn mới"
+          : "Đã bật Orchestration cho đơn mới",
+      );
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (err: any) {
+      toast.error(err.message || "Không đổi được chế độ Saga");
+    } finally {
+      setChangingSagaMode(false);
+    }
+  };
 
   const handleConfirm = async (orderId: string) => {
     try {
@@ -87,12 +128,57 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý đơn hàng</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Quản lý đơn hàng
+          </h1>
           <p className="text-sm text-slate-500">
-            Theo dõi trạng thái thanh toán, duyệt đơn xuất kho hoặc hủy đơn hoàn kho tự động
+            Theo dõi trạng thái thanh toán, duyệt đơn xuất kho hoặc hủy đơn hoàn
+            kho tự động
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-h-16 items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+            <div className="min-w-0 text-left">
+              <p className="text-xs font-semibold leading-5 text-slate-800">
+                Choreography Saga
+              </p>
+              <p className="text-[11px] leading-4 text-slate-500">
+                {sagaMode === null
+                  ? "Đang tải chế độ..."
+                  : sagaMode === "choreography"
+                    ? "Đang bật · đơn mới dùng RabbitMQ"
+                    : "Đang tắt · đơn mới dùng Orchestration"}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sagaMode === "choreography"}
+              aria-label="Bật hoặc tắt Choreography Saga"
+              disabled={sagaMode === null || changingSagaMode}
+              onClick={() => void toggleSagaMode()}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                sagaMode === "choreography" ? "bg-blue-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                  sagaMode === "choreography"
+                    ? "translate-x-5"
+                    : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadOrders()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-4 w-4" /> Làm mới
+          </button>
         </div>
       </div>
 
@@ -121,7 +207,8 @@ export default function AdminOrdersPage() {
               {orders.map((order) => {
                 const payment = paymentsMap[order.id];
                 const payBadge = payment
-                  ? PAYMENT_STATUS_BADGE[payment.status] || PAYMENT_STATUS_BADGE.PENDING
+                  ? PAYMENT_STATUS_BADGE[payment.status] ||
+                    PAYMENT_STATUS_BADGE.PENDING
                   : PAYMENT_STATUS_BADGE.PENDING;
 
                 return (
@@ -134,8 +221,12 @@ export default function AdminOrdersPage() {
                       <ul className="space-y-1 text-xs">
                         {order.items?.map((item) => (
                           <li key={item.id} className="text-slate-700">
-                            <span className="font-medium">{item.productName}</span>{" "}
-                            <span className="text-slate-400">x{item.quantity}</span>
+                            <span className="font-medium">
+                              {item.productName}
+                            </span>{" "}
+                            <span className="text-slate-400">
+                              x{item.quantity}
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -176,12 +267,18 @@ export default function AdminOrdersPage() {
                           STATUS_STYLE[order.status] || STATUS_STYLE.PENDING
                         }`}
                       >
-                        {order.status}
+                        {order.status === "RESERVING_STOCK"
+                          ? "Đang giữ hàng"
+                          : order.status}
                       </span>
                     </td>
 
                     <td className="px-4 py-4 text-right">
-                      {order.status === "PENDING" ? (
+                      {order.status === "RESERVING_STOCK" ? (
+                        <span className="text-xs text-indigo-600">
+                          Đang chờ Inventory Service phản hồi
+                        </span>
+                      ) : order.status === "PENDING" ? (
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
