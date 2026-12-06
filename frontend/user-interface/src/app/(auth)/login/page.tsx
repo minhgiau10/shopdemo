@@ -42,7 +42,16 @@ function LoginForm() {
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
+      // Gateway có thể trả nội dung chữ khi service phía sau chưa sẵn sàng.
+      // Không parse mù để tránh lỗi "Unexpected token ... is not valid JSON".
+      const responseText = await response.text();
+      let data: { message?: string | string[]; accessToken?: string; user?: { fullName?: string; email?: string; role?: string } };
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        data = { message: responseText || "Máy chủ trả về phản hồi không hợp lệ." };
+      }
 
       if (!response.ok) {
        
@@ -50,6 +59,11 @@ function LoginForm() {
           ? data.message[0]
           : data.message || "Email hoặc mật khẩu không chính xác.";
         setErrorMessage(msg);
+        return;
+      }
+
+      if (!data.accessToken || !data.user) {
+        setErrorMessage("Đăng nhập thành công nhưng máy chủ thiếu thông tin phiên. Vui lòng kiểm tra Auth Service.");
         return;
       }
 

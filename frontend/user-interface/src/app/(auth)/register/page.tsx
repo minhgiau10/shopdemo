@@ -1,13 +1,84 @@
 "use client";
 
 import Link from "next/link";
-import { useState, Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { User, Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  User,
+} from "lucide-react";
 import { toast } from "sonner";
 import { setRememberSession, setSessionItem } from "@/services/session-storage";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+
+type RegisterResponse = {
+  accessToken?: string;
+  user?: {
+    fullName?: string;
+    email: string;
+    role: string;
+  };
+  message?: string | string[];
+};
+
+type InputFieldProps = {
+  label: string;
+  icon: React.ReactNode;
+  type?: string;
+  value: string;
+  placeholder: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  minLength?: number;
+  required?: boolean;
+  rightElement?: React.ReactNode;
+};
+
+function InputField({
+  label,
+  icon,
+  type = "text",
+  value,
+  placeholder,
+  disabled,
+  onChange,
+  minLength,
+  required = true,
+  rightElement,
+}: InputFieldProps) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+
+      <div className="relative">
+        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+          {icon}
+        </span>
+
+        <input
+          type={type}
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          required={required}
+          minLength={minLength}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-10 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+        />
+
+        {rightElement}
+      </div>
+    </div>
+  );
+}
 
 function RegisterForm() {
   const router = useRouter();
@@ -15,23 +86,33 @@ function RegisterForm() {
   const redirectUrl = searchParams.get("redirect") || "/";
 
   const [showPassword, setShowPassword] = useState(false);
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [form, setForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
+
+  const updateField = (field: keyof typeof form, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setErrorMessage("");
 
-    if (!fullName.trim() || !email.trim() || !password) {
+    const fullName = form.fullName.trim();
+    const email = form.email.trim();
+
+    if (!fullName || !email || !form.password) {
       setErrorMessage("Vui lòng điền đầy đủ thông tin.");
       return;
     }
 
-    if (password !== confirmPassword) {
+    if (form.password !== form.confirmPassword) {
       setErrorMessage("Mật khẩu xác nhận không khớp.");
       return;
     }
@@ -41,53 +122,81 @@ function RegisterForm() {
     try {
       const response = await fetch(`${API_URL}/auth/register`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fullName: fullName.trim(),
-          email: email.trim(),
-          password,
+          fullName,
+          email,
+          password: form.password,
         }),
       });
 
-      const data = await response.json();
+      const data: RegisterResponse = await response.json();
 
       if (!response.ok) {
-        const msg = Array.isArray(data.message)
+        const message = Array.isArray(data.message)
           ? data.message[0]
           : data.message || "Đăng ký thất bại. Vui lòng thử lại.";
-        setErrorMessage(msg);
+
+        setErrorMessage(message);
         return;
       }
 
       if (data.accessToken && data.user) {
         setSessionItem("accessToken", data.accessToken);
         setSessionItem("user", JSON.stringify(data.user));
-        setRememberSession(false);
         setSessionItem("userRole", data.user.role);
+        setRememberSession(false);
 
-        toast.success(`Đăng ký thành công! Chào mừng ${data.user.fullName || data.user.email}`);
+        toast.success(
+          `Đăng ký thành công! Chào mừng ${data.user.fullName || data.user.email}`,
+        );
+
         router.push(redirectUrl);
-        router.refresh();
       } else {
         toast.success("Đăng ký tài khoản thành công! Vui lòng đăng nhập.");
-        const loginHref = `/login${redirectUrl !== "/" ? `?redirect=${encodeURIComponent(redirectUrl)}` : ""}`;
-        router.push(loginHref);
+
+        const loginUrl =
+          redirectUrl === "/"
+            ? "/login"
+            : `/login?redirect=${encodeURIComponent(redirectUrl)}`;
+
+        router.push(loginUrl);
       }
+
+      router.refresh();
     } catch (error) {
       console.error("Register error:", error);
-      setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại API Gateway.");
+      setErrorMessage(
+        "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại API Gateway.",
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
+  const passwordVisibilityButton = (
+    <button
+      type="button"
+      onClick={() => setShowPassword((visible) => !visible)}
+      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+    >
+      {showPassword ? (
+        <EyeOff className="h-4 w-4" />
+      ) : (
+        <Eye className="h-4 w-4" />
+      )}
+    </button>
+  );
+
   return (
     <div>
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Tạo tài khoản mới</h1>
-        <p className="mt-1 text-sm text-slate-500">Đăng ký thành viên để nhận ưu đãi và mua hàng</p>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Tạo tài khoản mới
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Đăng ký thành viên để nhận ưu đãi và mua hàng
+        </p>
       </div>
 
       {errorMessage && (
@@ -97,92 +206,63 @@ function RegisterForm() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Họ và tên</label>
-          <div className="relative">
-            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              required
-              disabled={isLoading}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Nguyễn Văn A"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
-            />
-          </div>
-        </div>
+        <InputField
+          label="Họ và tên"
+          icon={<User className="h-4 w-4" />}
+          value={form.fullName}
+          placeholder="Nguyễn Văn A"
+          disabled={isLoading}
+          onChange={(value) => updateField("fullName", value)}
+        />
 
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
-          <div className="relative">
-            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="email"
-              required
-              disabled={isLoading}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
-            />
-          </div>
-        </div>
+        <InputField
+          label="Email"
+          icon={<Mail className="h-4 w-4" />}
+          type="email"
+          value={form.email}
+          placeholder="name@example.com"
+          disabled={isLoading}
+          onChange={(value) => {
+            updateField("email", value);
+          }}
+        />
 
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Mật khẩu</label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={8}
-              disabled={isLoading}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tối thiểu 8 ký tự"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-10 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
+        <InputField
+          label="Mật khẩu"
+          icon={<Lock className="h-4 w-4" />}
+          type={showPassword ? "text" : "password"}
+          value={form.password}
+          placeholder="Tối thiểu 8 ký tự"
+          minLength={8}
+          disabled={isLoading}
+          onChange={(value) => updateField("password", value)}
+          rightElement={passwordVisibilityButton}
+        />
 
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">Xác nhận mật khẩu</label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              disabled={isLoading}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Nhập lại mật khẩu"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
-            />
-          </div>
-        </div>
+        <InputField
+          label="Xác nhận mật khẩu"
+          icon={<Lock className="h-4 w-4" />}
+          type={showPassword ? "text" : "password"}
+          value={form.confirmPassword}
+          placeholder="Nhập lại mật khẩu"
+          disabled={isLoading}
+          onChange={(value) => updateField("confirmPassword", value)}
+        />
 
         <button
           type="submit"
           disabled={isLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 shadow-sm disabled:cursor-not-allowed disabled:bg-blue-400"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
         >
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Đang tạo tài khoản...</span>
+              Đang tạo tài khoản...
             </>
           ) : (
             <>
-              <span>Đăng ký tài khoản</span>
-              <ArrowRight className="h-4 w-4" />
+              Đăng ký tài khoản
+              <ArrowRight className="h-4 w-4 " />
             </>
           )}
         </button>
@@ -191,7 +271,11 @@ function RegisterForm() {
       <div className="mt-6 text-center text-xs text-slate-500">
         Đã có tài khoản?{" "}
         <Link
-          href={`/login${redirectUrl !== "/" ? `?redirect=${encodeURIComponent(redirectUrl)}` : ""}`}
+          href={
+            redirectUrl === "/"
+              ? "/login"
+              : `/login?redirect=${encodeURIComponent(redirectUrl)}`
+          }
           className="font-semibold text-blue-600 hover:underline"
         >
           Đăng nhập
@@ -203,7 +287,13 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Đang tải form...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-sm text-slate-400">
+          Đang tải form...
+        </div>
+      }
+    >
       <RegisterForm />
     </Suspense>
   );

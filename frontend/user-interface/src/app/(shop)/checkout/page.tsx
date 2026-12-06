@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   CreditCard,
   Truck,
-  QrCode,
   ShieldCheck,
   MapPin,
   User,
@@ -26,7 +25,7 @@ import { getSessionItem } from "@/services/session-storage";
 
 export default function CheckoutPage() {
   const { cart, refreshCart } = useCart();
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "qr" | "vnpay">("cod");
+  const paymentMethod: PaymentMethod = "COD";
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,12 +64,6 @@ export default function CheckoutPage() {
   const shippingFee = subtotal > 3000000 || subtotal === 0 ? 0 : 30000;
   const totalPrice = subtotal + shippingFee;
 
-  const mapPaymentMethod = (method: "cod" | "qr" | "vnpay"): PaymentMethod => {
-    if (method === "vnpay") return "VNPAY";
-    if (method === "qr") return "PAYPAL"; // Dùng luồng callback nhanh của PaymentService để demo VietQR/Online
-    return "COD";
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cartItems.length === 0) {
@@ -80,13 +73,12 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     try {
-      const backendMethod = mapPaymentMethod(paymentMethod);
       const fullShippingAddress = `${formData.fullName} (${formData.phone}) - ${formData.address}, ${formData.city}`;
 
       // 1. Gọi Order Service tạo đơn hàng & giữ kho bên Inventory Service
       const order = await orderApi.createOrder({
         shippingAddress: fullShippingAddress,
-        paymentMethod: backendMethod,
+        paymentMethod,
         note: formData.note || undefined,
         items: cartItems.map((item) => ({
           productId: item.productId,
@@ -97,22 +89,15 @@ export default function CheckoutPage() {
       });
 
       // 2. Gọi Payment Service khởi tạo giao dịch
-      const payment = await paymentApi.createPayment({
+      await paymentApi.createPayment({
         orderId: order.id,
         amount: order.totalAmount,
-        method: backendMethod,
+        method: paymentMethod,
       });
 
       await refreshCart();
 
-      // 3. Nếu thanh toán online (VNPay / VietQR) -> chuyển sang URL thanh toán
-      if (payment.paymentUrl) {
-        toast.info("Đang chuyển hướng sang cổng thanh toán...");
-        window.location.href = payment.paymentUrl;
-        return;
-      }
-
-      // 4. Nếu COD -> hiện màn hình biên nhận thành công
+      // Hiện màn hình biên nhận cho phương thức COD.
       setCreatedOrder(order);
       toast.success("Đặt hàng thành công!");
     } catch (error) {
@@ -298,9 +283,8 @@ export default function CheckoutPage() {
 
               <div className="mt-4 space-y-3">
                 <label
-                  onClick={() => setPaymentMethod("cod")}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition ${
-                    paymentMethod === "cod"
+                  className={`flex items-center justify-between rounded-xl border p-4 transition ${
+                    paymentMethod === "COD"
                       ? "border-blue-600 bg-blue-50/40 ring-1 ring-blue-600"
                       : "border-slate-200 hover:border-slate-300"
                   }`}
@@ -319,67 +303,12 @@ export default function CheckoutPage() {
                   <input
                     type="radio"
                     name="payment"
-                    checked={paymentMethod === "cod"}
-                    onChange={() => setPaymentMethod("cod")}
+                    checked={paymentMethod === "COD"}
+                    disabled
                     className="h-4 w-4 text-blue-600"
                   />
                 </label>
 
-                <label
-                  onClick={() => setPaymentMethod("qr")}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition ${
-                    paymentMethod === "qr"
-                      ? "border-blue-600 bg-blue-50/40 ring-1 ring-blue-600"
-                      : "border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <QrCode className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">
-                        Chuyển khoản VietQR
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Quét mã QR qua ứng dụng ngân hàng bất kỳ
-                      </p>
-                    </div>
-                  </div>
-                  <input
-                    type="radio"
-                    name="payment"
-                    checked={paymentMethod === "qr"}
-                    onChange={() => setPaymentMethod("qr")}
-                    className="h-4 w-4 text-blue-600"
-                  />
-                </label>
-
-                <label
-                  onClick={() => setPaymentMethod("vnpay")}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition ${
-                    paymentMethod === "vnpay"
-                      ? "border-blue-600 bg-blue-50/40 ring-1 ring-blue-600"
-                      : "border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <CreditCard className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">
-                        Cổng thanh toán VNPay
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Thẻ ATM nội địa, Visa, Mastercard, JCB
-                      </p>
-                    </div>
-                  </div>
-                  <input
-                    type="radio"
-                    name="payment"
-                    checked={paymentMethod === "vnpay"}
-                    onChange={() => setPaymentMethod("vnpay")}
-                    className="h-4 w-4 text-blue-600"
-                  />
-                </label>
               </div>
             </div>
           </div>

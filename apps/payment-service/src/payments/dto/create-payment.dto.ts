@@ -8,6 +8,6 @@ export class CreatePaymentDto {
   @Min(1000)
   amount: number;
 
-  @IsEnum(['COD', 'VNPAY', 'PAYPAL'])
-  method: 'COD' | 'VNPAY' | 'PAYPAL';
+  @IsEnum(['COD'])
+  method: 'COD';
 }

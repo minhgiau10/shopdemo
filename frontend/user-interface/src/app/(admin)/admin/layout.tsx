@@ -28,7 +28,11 @@ interface AdminUser {
   role: string;
 }
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
@@ -134,7 +138,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
           >
             <Store className="h-4 w-4 text-blue-500" />
-            <span>Mở phiên customer ở tab mới</span>
+            <span>Mở phiên customer</span>
           </Link>
           <button
             type="button"

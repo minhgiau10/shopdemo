@@ -1,4 +1,4 @@
-export type PaymentMethod = "COD" | "VNPAY" | "PAYPAL";
+export type PaymentMethod = "COD";
 
 export type PaymentStatus = "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED";
 

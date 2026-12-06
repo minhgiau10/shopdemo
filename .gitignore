@@ -1,6 +1,7 @@
 node_modules/
 dist/
 build/
+apps/*/generated/prisma-client/
 .env
 .env.*
 !.env.example

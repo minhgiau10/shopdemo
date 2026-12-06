@@ -5,7 +5,7 @@ export type OrderStatus =
   | "COMPLETED"
   | "CANCELLED";
 
-export type PaymentMethod = "COD" | "VNPAY" | "PAYPAL";
+export type PaymentMethod = "COD";
 
 export interface OrderItem {
   id: string;
